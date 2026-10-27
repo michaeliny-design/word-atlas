@@ -3279,23 +3279,118 @@ code {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.admin-add {
+.admin-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.admin-toolbar {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 14px;
-  align-items: center;
 }
-.admin-add input {
-  padding: 8px 10px;
+.admin-table .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.95em;
+}
+.admin-table .link-danger {
+  color: var(--terra);
+}
+.admin-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+.admin-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.admin-form input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--paper-2);
   color: var(--ink);
-  min-width: 120px;
+  font-weight: 400;
 }
-[data-theme="dark"] .admin-add input {
+[data-theme="dark"] .admin-form input {
   background: rgba(255, 255, 255, 0.06);
+  border-color: var(--line-strong);
+}
+.pw-row {
+  display: flex;
+  gap: 8px;
+}
+.pw-row input {
+  flex: 1;
+  min-width: 0;
+}
+.admin-form .field {
+  margin: 0;
+}
+.admin-form-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.admin-danger-text {
+  color: var(--terra-ink);
+  font-size: 14px;
+}
+.sheet-body {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
+.sheet-body > .sheet-title {
+  margin: 2px 0 6px;
+  font: 700 1.25rem/1.3 var(--serif);
+  color: var(--ink);
+}
+.credential-box {
+  margin-top: 6px;
+  padding: 14px 16px;
+  border: 1px solid #3e9b5f55;
+  background: #3e9b5f1c;
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+}
+.credential-box dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.credential-box dl > div {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.credential-box dt {
+  color: var(--ink-3);
+  font-size: 12.5px;
+  min-width: 3.5em;
+}
+.credential-box dd {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--ink);
+  word-break: break-all;
+  font-variant-numeric: tabular-nums;
 }
 .admin-scroll {
   overflow-x: auto;

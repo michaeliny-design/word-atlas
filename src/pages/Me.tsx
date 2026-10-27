@@ -1,4 +1,4 @@
-import { Cloud, Download, KeyRound, LogIn, LogOut, RefreshCw, RotateCcw, Trash2, Upload, UserPlus } from "lucide-react";
+import { Cloud, Copy, Download, KeyRound, LogIn, LogOut, RefreshCw, RotateCcw, Trash2, Upload, UserPlus } from "lucide-react";
 import { useEffect, useSyncExternalStore, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
 import {
@@ -18,6 +18,7 @@ import {
 import { isMastered } from "../store/srs";
 import { dayKey, exportBackup, importBackup, resetProgress, store, useStore, type Settings } from "../store/store";
 import { toast } from "../ui/Toast";
+import { Sheet } from "../ui/Sheet";
 import { streakOf } from "./Today";
 
 export function Me({ privateAvailable }: { privateAvailable: boolean }) {
@@ -356,14 +357,66 @@ function AccountPanel() {
 
 /* ---------- 管理员：用户管理 ---------- */
 
+/** 去掉易混淆字符的随机密码（小写字母 + 数字，8 位）。 */
+const PW_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+function randomPassword(n = 8) {
+  const buf = new Uint32Array(n);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (x) => PW_ALPHABET[x % PW_ALPHABET.length]).join("");
+}
+
+async function copyAccount(username: string, password: string) {
+  const text = `词光账号\n用户名：${username}\n密码：${password}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("账号密码已复制，可直接粘贴发给对方", "ok");
+  } catch {
+    toast("复制失败，请手动抄录上面的账号密码", "warn");
+  }
+}
+
+/** 创建/改密成功后展示一次的账号凭证。 */
+function CredentialCard({ username, password }: { username: string; password: string }) {
+  return (
+    <div className="credential-box">
+      <dl>
+        <div>
+          <dt>用户名</dt>
+          <dd>{username}</dd>
+        </div>
+        <div>
+          <dt>密码</dt>
+          <dd className="pw">{password}</dd>
+        </div>
+      </dl>
+      <p className="muted">密码只显示这一次，请复制保存并告知对方。</p>
+      <button className="btn btn-ghost" onClick={() => void copyAccount(username, password)}>
+        <Copy size={16} /> 复制账号密码
+      </button>
+    </div>
+  );
+}
+
 function AdminPanel() {
   const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot);
   const [users, setUsers] = useState<AdminUser[] | null>(null);
-  const [name, setName] = useState("");
-  const [pass, setPass] = useState("");
-  const [asAdmin, setAsAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+
+  // 添加用户
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPass, setNewPass] = useState(() => randomPassword());
+  const [asAdmin, setAsAdmin] = useState(false);
+  const [addDone, setAddDone] = useState<{ username: string; password: string } | null>(null);
+
+  // 重置密码
+  const [pwTarget, setPwTarget] = useState<AdminUser | null>(null);
+  const [pwValue, setPwValue] = useState("");
+  const [pwDone, setPwDone] = useState<{ username: string; password: string } | null>(null);
+
+  // 删除用户
+  const [delTarget, setDelTarget] = useState<AdminUser | null>(null);
 
   const isAdmin = !!sync.user?.isAdmin;
   useEffect(() => {
@@ -374,6 +427,59 @@ function AdminPanel() {
   }, [isAdmin, reload]);
 
   if (!isAdmin) return null;
+
+  const reloadList = () => setReload((r) => r + 1);
+
+  const add = async () => {
+    const name = newName.trim().toLowerCase();
+    if (!name) return toast("请输入用户名", "warn");
+    if (newPass.length < 6) return toast("密码至少 6 位", "warn");
+    setBusy(true);
+    try {
+      await adminCreateUser(name, newPass, asAdmin);
+      setAddDone({ username: name, password: newPass });
+      setNewName("");
+      setNewPass(randomPassword());
+      setAsAdmin(false);
+      reloadList();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "创建失败", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetPw = async () => {
+    if (!pwTarget) return;
+    if (pwValue.length < 6) return toast("密码至少 6 位", "warn");
+    setBusy(true);
+    try {
+      await adminSetPassword(pwTarget.id, pwValue);
+      setPwDone({ username: pwTarget.username, password: pwValue });
+      setPwValue("");
+      reloadList();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "重置失败", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!delTarget) return;
+    setBusy(true);
+    try {
+      await adminRemoveUser(delTarget.id);
+      toast(`已删除 ${delTarget.username}`);
+      setDelTarget(null);
+      reloadList();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "删除失败", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (!users) {
     return (
       <section className="panel">
@@ -383,45 +489,24 @@ function AdminPanel() {
     );
   }
 
-  const add = async () => {
-    if (!name.trim() || !pass) return toast("请输入用户名和密码", "warn");
-    setBusy(true);
-    try {
-      await adminCreateUser(name.trim(), pass, asAdmin);
-      toast(`已创建${asAdmin ? "管理员" : "用户"}：${name.trim()}`, "ok");
-      setName("");
-      setPass("");
-      setAsAdmin(false);
-      setReload((r) => r + 1);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "创建失败", "warn");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const resetPw = (u: AdminUser) => {
-    const next = prompt(`为 ${u.username} 设置新密码（至少 6 位）：`);
-    if (!next) return;
-    adminSetPassword(u.id, next)
-      .then(() => toast(`已重置 ${u.username} 的密码`, "ok"))
-      .catch((e: unknown) => toast(e instanceof Error ? e.message : "重置失败", "warn"));
-  };
-
-  const remove = (u: AdminUser) => {
-    if (!confirm(`删除 ${u.username} 及其云端进度？此操作无法撤销。`)) return;
-    adminRemoveUser(u.id)
-      .then(() => {
-        toast(`已删除 ${u.username}`);
-        setReload((r) => r + 1);
-      })
-      .catch((e: unknown) => toast(e instanceof Error ? e.message : "删除失败", "warn"));
-  };
-
   return (
     <section className="panel">
-      <h3 className="eyebrow">
-        用户管理 <button className="btn btn-ghost" onClick={() => setReload((r) => r + 1)} style={{ marginLeft: 8 }}><RefreshCw size={14} /> 刷新</button>
+      <h3 className="eyebrow admin-title">
+        用户管理
+        <span className="admin-toolbar">
+          <button className="btn btn-ghost" onClick={reloadList}>
+            <RefreshCw size={15} /> 刷新
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              setAddDone(null);
+              setAdding(true);
+            }}
+          >
+            <UserPlus size={15} /> 添加用户
+          </button>
+        </span>
       </h3>
       <div className="admin-scroll">
         <table className="admin-table">
@@ -449,12 +534,19 @@ function AdminPanel() {
                 <td>{u.stats.lastActive ?? "—"}</td>
                 <td>{u.lastSyncAt ? new Date(u.lastSyncAt).toLocaleString() : "从未"}</td>
                 <td className="cell-actions">
-                  <button className="link-btn" onClick={() => resetPw(u)} title="重置密码">
-                    <KeyRound size={15} />
+                  <button
+                    className="link-btn"
+                    onClick={() => {
+                      setPwValue("");
+                      setPwDone(null);
+                      setPwTarget(u);
+                    }}
+                  >
+                    <KeyRound size={14} /> 改密
                   </button>
                   {u.id !== sync.user?.id && (
-                    <button className="link-btn" onClick={() => remove(u)} title="删除用户">
-                      <Trash2 size={15} />
+                    <button className="link-btn link-danger" onClick={() => setDelTarget(u)}>
+                      <Trash2 size={14} /> 删除
                     </button>
                   )}
                 </td>
@@ -463,17 +555,124 @@ function AdminPanel() {
           </tbody>
         </table>
       </div>
-      <div className="admin-add">
-        <UserPlus size={18} aria-hidden="true" />
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="新用户名" />
-        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="密码（≥6位）" />
-        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <input type="checkbox" checked={asAdmin} onChange={(e) => setAsAdmin(e.target.checked)} /> 设为管理员
-        </label>
-        <button className="btn btn-ghost" onClick={() => void add()} disabled={busy}>
-          创建
-        </button>
-      </div>
+
+      {/* 添加用户 */}
+      <Sheet open={adding} onClose={() => setAdding(false)} label="添加用户">
+        {addDone ? (
+          <div className="sheet-body">
+            <h3 className="sheet-title">用户已创建</h3>
+            <CredentialCard username={addDone.username} password={addDone.password} />
+            <div className="admin-form-actions">
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setAdding(false);
+                  setAddDone(null);
+                }}
+              >
+                完成
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="sheet-body">
+            <h3 className="sheet-title">添加用户</h3>
+            <div className="admin-form">
+              <label>
+                用户名
+                <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="3-24 位，小写字母 / 数字 / _ / -" autoComplete="off" enterKeyHint="next" />
+              </label>
+              <label>
+                初始密码
+                <span className="pw-row">
+                  <input value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="至少 6 位" autoComplete="new-password" />
+                  <button className="btn btn-ghost" onClick={() => setNewPass(randomPassword())} title="随机生成">
+                    随机
+                  </button>
+                </span>
+              </label>
+              <Toggle label="设为管理员（可管理其他用户）" on={asAdmin} set={setAsAdmin} />
+            </div>
+            <div className="admin-form-actions">
+              <button className="btn btn-ghost" onClick={() => setAdding(false)}>
+                取消
+              </button>
+              <button className="btn btn-primary" onClick={() => void add()} disabled={busy}>
+                {busy ? "创建中…" : "创建用户"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
+
+      {/* 重置密码 */}
+      <Sheet open={!!pwTarget} onClose={() => setPwTarget(null)} label="重置密码">
+        {pwDone ? (
+          <div className="sheet-body">
+            <h3 className="sheet-title">密码已重置</h3>
+            <CredentialCard username={pwDone.username} password={pwDone.password} />
+            <div className="admin-form-actions">
+              <button
+                className="btn btn-primary"
+                onClick={() => {
+                  setPwTarget(null);
+                  setPwDone(null);
+                }}
+              >
+                完成
+              </button>
+            </div>
+          </div>
+        ) : (
+          pwTarget && (
+            <div className="sheet-body">
+              <h3 className="sheet-title">重置 {pwTarget.username} 的密码</h3>
+              <div className="admin-form">
+                <label>
+                  新密码
+                  <span className="pw-row">
+                    <input value={pwValue} onChange={(e) => setPwValue(e.target.value)} placeholder="至少 6 位" autoComplete="new-password" />
+                    <button className="btn btn-ghost" onClick={() => setPwValue(randomPassword())} title="随机生成">
+                      随机
+                    </button>
+                  </span>
+                </label>
+              </div>
+              <p className="muted">重置后该用户所有已登录设备会被强制下线，需要用新密码重新登录。</p>
+              <div className="admin-form-actions">
+                <button className="btn btn-ghost" onClick={() => setPwTarget(null)}>
+                  取消
+                </button>
+                <button className="btn btn-primary" onClick={() => void resetPw()} disabled={busy}>
+                  {busy ? "重置中…" : "确认重置"}
+                </button>
+              </div>
+            </div>
+          )
+        )}
+      </Sheet>
+
+      {/* 删除用户 */}
+      <Sheet open={!!delTarget} onClose={() => setDelTarget(null)} label="删除用户">
+        {delTarget && (
+          <div className="sheet-body">
+            <h3 className="sheet-title">删除用户 {delTarget.username}？</h3>
+            <p className="admin-danger-text">该账号的云端学习进度会被一并删除，此操作无法撤销。</p>
+            <p className="muted">
+              已学 {delTarget.stats.cards.toLocaleString()} 词 · 复习 {delTarget.stats.reviews.toLocaleString()} 次
+              {delTarget.stats.lastActive ? ` · 最近活跃 ${delTarget.stats.lastActive}` : ""}
+            </p>
+            <div className="admin-form-actions">
+              <button className="btn btn-ghost" onClick={() => setDelTarget(null)}>
+                取消
+              </button>
+              <button className="btn btn-danger" onClick={() => void remove()} disabled={busy}>
+                <Trash2 size={16} /> {busy ? "删除中…" : "确认删除"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
     </section>
   );
 }

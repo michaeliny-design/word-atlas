@@ -18,13 +18,19 @@ export function Sheet({
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  // onClose 可能是调用方每次渲染新建的内联函数；存入 ref 读取，
+  // 避免它的引用变化触发下方焦点 effect 重跑、从输入框抢走焦点。
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        onClose();
+        closeRef.current();
       }
       if (e.key === "Tab" && panel.current) {
         const f = panel.current.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])');
@@ -48,7 +54,7 @@ export function Sheet({
       document.documentElement.classList.remove("is-locked");
       prev?.focus?.({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="sheet-root" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
