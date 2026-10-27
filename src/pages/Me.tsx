@@ -1,6 +1,20 @@
-import { Download, RotateCcw, Upload } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { Cloud, Download, KeyRound, LogIn, LogOut, RefreshCw, RotateCcw, Trash2, Upload, UserPlus } from "lucide-react";
+import { useEffect, useSyncExternalStore, useMemo, useRef, useState } from "react";
 import { useAtlas } from "../atlas/context";
+import {
+  adminCreateUser,
+  adminListUsers,
+  adminRemoveUser,
+  adminSetPassword,
+  downloadConflict,
+  dismissConflict,
+  getSyncSnapshot,
+  login,
+  logout,
+  subscribeSync,
+  syncNow,
+  type AdminUser,
+} from "../lib/sync";
 import { isMastered } from "../store/srs";
 import { dayKey, exportBackup, importBackup, resetProgress, store, useStore, type Settings } from "../store/store";
 import { toast } from "../ui/Toast";
@@ -179,9 +193,12 @@ export function Me({ privateAvailable }: { privateAvailable: boolean }) {
           )}
         </section>
 
+        <AccountPanel />
+        <AdminPanel />
+
         <section className="panel">
           <h3 className="eyebrow">数据</h3>
-          <p className="muted">进度只存在这台设备的浏览器里：没有账号，没有服务器。换设备时，导出备份再导入即可。</p>
+          <p className="muted">进度存在本机浏览器里；登录账号后会额外自动同步到云端，换设备登录即可继续。</p>
           {saveError && <p className="warn-text">浏览器拒绝保存（可能是隐私模式或空间已满）。请尽快导出备份。</p>}
           <div className="data-actions">
             <button className="btn btn-ghost" onClick={download}>
@@ -250,5 +267,213 @@ function Heatmap({ days }: { days: Record<string, { r: number }> }) {
         <span key={c.k} className={`h${c.future ? "x" : lvl(c.v)}`} title={`${c.k} · ${c.v} 题`} />
       ))}
     </div>
+  );
+}
+
+/* ---------- 账号与云同步 ---------- */
+
+function AccountPanel() {
+  const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot);
+  const [name, setName] = useState("");
+  const [pass, setPass] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const doLogin = async () => {
+    if (!name.trim() || !pass) return toast("请输入用户名和密码", "warn");
+    setBusy(true);
+    try {
+      await login(name.trim(), pass);
+      setPass("");
+      toast(`欢迎回来，${name.trim()}`, "ok");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "登录失败", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lastSyncedText = sync.lastSynced ? new Date(sync.lastSynced).toLocaleString() : "尚未同步";
+
+  return (
+    <section className="panel">
+      <h3 className="eyebrow">账号与云同步</h3>
+      {sync.user ? (
+        <>
+          <p className="muted">
+            当前登录 <b>{sync.user.username}</b>
+            {sync.user.isAdmin && "（管理员）"}。学习进度会自动同步：换设备登录即可继续。
+          </p>
+          <div className="account-row">
+            <button className="btn btn-ghost" onClick={() => void syncNow().then(() => toast("已同步", "ok"))} disabled={sync.syncing}>
+              <RefreshCw size={18} /> {sync.syncing ? "同步中…" : "立即同步"}
+            </button>
+            <button className="btn btn-ghost" onClick={logout}>
+              <LogOut size={18} /> 退出登录
+            </button>
+          </div>
+          <div className="sync-meta">
+            <span className={`dot ${sync.online ? "on" : "off"}`} aria-hidden="true" />
+            <span className="muted">{sync.online ? "云端在线" : "云端不可达"} · 上次同步 {lastSyncedText}</span>
+          </div>
+          {sync.conflict && (
+            <div className="conflict-box">
+              <span>
+                云端与本机曾同时修改进度（{new Date(sync.conflict.at).toLocaleString()}），已自动合并；云端原版本可下载
+              </span>
+              <span className="cell-actions">
+                <button className="btn btn-ghost" onClick={downloadConflict}>
+                  <Cloud size={16} /> 下载云端版本
+                </button>
+                <button className="btn btn-ghost" onClick={dismissConflict}>
+                  知道了
+                </button>
+              </span>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="muted">不登录也能完整使用，进度存在本机。登录后自动云端同步、跨设备接续。</p>
+          <div className="login-form">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="用户名" autoComplete="username" enterKeyHint="next" />
+            <input
+              type="password"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+              placeholder="密码"
+              autoComplete="current-password"
+              onKeyDown={(e) => e.key === "Enter" && void doLogin()}
+            />
+            <button className="btn btn-ghost" onClick={() => void doLogin()} disabled={busy}>
+              <LogIn size={18} /> {busy ? "登录中…" : "登录"}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/* ---------- 管理员：用户管理 ---------- */
+
+function AdminPanel() {
+  const sync = useSyncExternalStore(subscribeSync, getSyncSnapshot, getSyncSnapshot);
+  const [users, setUsers] = useState<AdminUser[] | null>(null);
+  const [name, setName] = useState("");
+  const [pass, setPass] = useState("");
+  const [asAdmin, setAsAdmin] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reload, setReload] = useState(0);
+
+  const isAdmin = !!sync.user?.isAdmin;
+  useEffect(() => {
+    if (!isAdmin) return;
+    adminListUsers()
+      .then(setUsers)
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : "加载用户失败", "warn"));
+  }, [isAdmin, reload]);
+
+  if (!isAdmin) return null;
+  if (!users) {
+    return (
+      <section className="panel">
+        <h3 className="eyebrow">用户管理</h3>
+        <p className="muted">加载中…</p>
+      </section>
+    );
+  }
+
+  const add = async () => {
+    if (!name.trim() || !pass) return toast("请输入用户名和密码", "warn");
+    setBusy(true);
+    try {
+      await adminCreateUser(name.trim(), pass, asAdmin);
+      toast(`已创建${asAdmin ? "管理员" : "用户"}：${name.trim()}`, "ok");
+      setName("");
+      setPass("");
+      setAsAdmin(false);
+      setReload((r) => r + 1);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "创建失败", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetPw = (u: AdminUser) => {
+    const next = prompt(`为 ${u.username} 设置新密码（至少 6 位）：`);
+    if (!next) return;
+    adminSetPassword(u.id, next)
+      .then(() => toast(`已重置 ${u.username} 的密码`, "ok"))
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : "重置失败", "warn"));
+  };
+
+  const remove = (u: AdminUser) => {
+    if (!confirm(`删除 ${u.username} 及其云端进度？此操作无法撤销。`)) return;
+    adminRemoveUser(u.id)
+      .then(() => {
+        toast(`已删除 ${u.username}`);
+        setReload((r) => r + 1);
+      })
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : "删除失败", "warn"));
+  };
+
+  return (
+    <section className="panel">
+      <h3 className="eyebrow">
+        用户管理 <button className="btn btn-ghost" onClick={() => setReload((r) => r + 1)} style={{ marginLeft: 8 }}><RefreshCw size={14} /> 刷新</button>
+      </h3>
+      <div className="admin-scroll">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th>用户</th>
+              <th>已学词</th>
+              <th>复习次数</th>
+              <th>连续天数</th>
+              <th>最近活跃</th>
+              <th>最近同步</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>
+                  {u.username}
+                  {u.isAdmin && <small> · 管理员</small>}
+                </td>
+                <td>{u.stats.cards.toLocaleString()}</td>
+                <td>{u.stats.reviews.toLocaleString()}</td>
+                <td>{u.stats.streak}</td>
+                <td>{u.stats.lastActive ?? "—"}</td>
+                <td>{u.lastSyncAt ? new Date(u.lastSyncAt).toLocaleString() : "从未"}</td>
+                <td className="cell-actions">
+                  <button className="link-btn" onClick={() => resetPw(u)} title="重置密码">
+                    <KeyRound size={15} />
+                  </button>
+                  {u.id !== sync.user?.id && (
+                    <button className="link-btn" onClick={() => remove(u)} title="删除用户">
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="admin-add">
+        <UserPlus size={18} aria-hidden="true" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="新用户名" />
+        <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="密码（≥6位）" />
+        <label style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <input type="checkbox" checked={asAdmin} onChange={(e) => setAsAdmin(e.target.checked)} /> 设为管理员
+        </label>
+        <button className="btn btn-ghost" onClick={() => void add()} disabled={busy}>
+          创建
+        </button>
+      </div>
+    </section>
   );
 }

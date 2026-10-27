@@ -99,7 +99,8 @@ export default defineConfig({
       },
     },
   ],
-  server: { port: 5188, strictPort: true },
+  // 开发时把 /api 代理到本地同步服务（需先启动：PORT=5100 node server/server.mjs）
+  server: { port: 5188, strictPort: true, proxy: { "/api": "http://localhost:5100" } },
   preview: { port: 5188, strictPort: true },
   build: { chunkSizeWarningLimit: 600 },
 });

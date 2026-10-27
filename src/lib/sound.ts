@@ -104,6 +104,9 @@ export async function cue(name: Cue) {
 let amb: { id: AmbienceId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
 let ambVolume = 0.5;
 let ducked = false;
+// 每次切换的编号：异步加载完成后，只有最新的那次请求才允许生效，
+// 避免快速连点时"先完成 fetch 的旧选择"覆盖"最后的选择"。
+let ambToken = 0;
 const level = () => ambVolume * (ducked ? 0.35 : 1) * 0.9;
 
 function fadeTo(g: GainNode, v: number, seconds: number) {
@@ -119,6 +122,7 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
     fadeTo(amb.gain, level(), 0.4);
     return;
   }
+  const myToken = ++ambToken;
   const old = amb;
   amb = null;
   if (old) {
@@ -129,7 +133,7 @@ export async function setAmbience(id: AmbienceId | null, volume = ambVolume) {
   const c = audio();
   if (!c || !master) return;
   const buf = await load(`amb-${id}.mp3`);
-  if (!buf || amb) return;
+  if (!buf || myToken !== ambToken) return;
   const src = c.createBufferSource();
   src.buffer = buf;
   src.loop = true;

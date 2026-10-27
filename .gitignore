@@ -9,3 +9,12 @@ output/
 .DS_Store
 .playwright-cli/
 *.tsbuildinfo
+
+# 媒体素材：37k 张图/音频通过脚本下载，不进仓库
+public/atlas/
+
+# 云端同步服务的数据：密码哈希、JWT 密钥、每用户进度，严禁入库
+server-data/
+
+# 冲突备份测试产物
+word-atlas-conflict-*.json

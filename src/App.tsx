@@ -13,6 +13,7 @@ import { Onboarding } from "./pages/Onboarding";
 import { Practice } from "./pages/Practice";
 import { Today } from "./pages/Today";
 import { cue } from "./lib/sound";
+import { initSync } from "./lib/sync";
 import { store, useStore } from "./store/store";
 import { EntryView } from "./ui/EntryView";
 import { AmbienceController, AmbiencePicker } from "./ui/Ambience";
@@ -57,6 +58,11 @@ export default function App() {
       },
       (e: Error) => setError(e.message),
     );
+  }, []);
+
+  // 云端同步：恢复登录态、挂载自动推拉
+  useEffect(() => {
+    initSync();
   }, []);
 
   useEffect(() => {
