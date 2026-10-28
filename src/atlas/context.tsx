@@ -32,7 +32,26 @@ export function useEntry(id: string | null | undefined) {
   return { entry: entry?.id === id ? entry : undefined, error };
 }
 
+// 预热过的缩略图不再重复拉取；失败时移出集合允许后续重试
+const warmed = new Set<string>();
+function warmThumb(src: string | null) {
+  if (!src || warmed.has(src)) return;
+  warmed.add(src);
+  fetch(src).catch(() => warmed.delete(src));
+}
+
 /** Warm the chunks for a list of ids (e.g. a learning session). */
 export function prefetch(atlas: Atlas, ids: string[]) {
-  return Promise.all(ids.map((id) => atlas.entry(id).catch(() => null)));
+  return Promise.all(
+    ids.map((id) =>
+      atlas
+        .entry(id)
+        .then((e) => {
+          // 会话队列的缩略图提前进 SW 缓存，避免慢速网络下滑到每张图现场等 2 秒
+          warmThumb(atlas.img(e, "thumb"));
+          return e;
+        })
+        .catch(() => null),
+    ),
+  );
 }
