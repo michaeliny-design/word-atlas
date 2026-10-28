@@ -367,12 +367,25 @@ function randomPassword(n = 8) {
 
 async function copyAccount(username: string, password: string) {
   const text = `词光账号\n用户名：${username}\n密码：${password}`;
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("账号密码已复制，可直接粘贴发给对方", "ok");
-  } catch {
-    toast("复制失败，请手动抄录上面的账号密码", "warn");
+  // navigator.clipboard 仅 HTTPS/localhost 可用，HTTP 站点降级 execCommand
+  let ok = false;
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {}
   }
+  if (!ok) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    ok = document.execCommand("copy");
+    ta.remove();
+  }
+  toast(ok ? "账号密码已复制，可直接粘贴发给对方" : "复制失败，请手动抄录上面的账号密码", ok ? "ok" : "warn");
 }
 
 /** 创建/改密成功后展示一次的账号凭证。 */
