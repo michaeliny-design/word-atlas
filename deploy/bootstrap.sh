@@ -16,6 +16,16 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y git curl xz-utils ca-certificates
 
+log "确保 swap（小内存机器构建防 OOM）"
+if [[ -z $(swapon --show) ]]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+free -m | grep -i swap
+
 log "准备 Node.js"
 if ! command -v node >/dev/null 2>&1 || [[ "$(node -p 'Number(process.versions.node.split(".")[0])')" -lt 18 ]]; then
   cd /usr/local
@@ -33,13 +43,15 @@ else
   git clone https://gitee.com/hang2lin/word-atlas.git "$APP_DIR"
 fi
 
-log "安装依赖并构建前端"
+log "安装依赖"
 cd "$APP_DIR"
 npm ci --registry=https://registry.npmmirror.com --no-audit --no-fund
-npm run build
 
-log "拉取图鉴媒体（627MB，来自 jsDelivr CDN）"
+log "拉取图鉴媒体（627MB，来自 jsDelivr CDN；须先于构建，vite 会把 public/ 拷入 dist）"
 node deploy/fetch-media.mjs
+
+log "构建前端"
+npm run build
 
 log "配置 systemd 常驻服务"
 id -u atlas >/dev/null 2>&1 || useradd -r -m -d "$APP_DIR" -s /usr/sbin/nologin atlas

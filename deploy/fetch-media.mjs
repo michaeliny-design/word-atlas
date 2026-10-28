@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONCURRENCY = Number(process.env.MEDIA_CONCURRENCY || 48);
 const VERIFY = process.argv.includes("--verify");
-const BASE = "https://cdn.jsdelivr.net/gh/designfuchen/word-atlas@main/";
+const BASE = process.env.MEDIA_BASE || "https://cdn.jsdelivr.net/gh/designfuchen/word-atlas@main/";
 
 const raw = fs.readFileSync(path.join(root, "PUBLIC_MANIFEST.json"), "utf8");
 const { items } = JSON.parse(raw.replace(/^\uFEFF/, ""));
