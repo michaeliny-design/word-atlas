@@ -308,7 +308,7 @@ function AccountPanel() {
             <button className="btn btn-ghost" onClick={() => void syncNow().then(() => toast("已同步", "ok"))} disabled={sync.syncing}>
               <RefreshCw size={18} /> {sync.syncing ? "同步中…" : "立即同步"}
             </button>
-            <button className="btn btn-ghost" onClick={logout}>
+            <button className="btn btn-ghost" onClick={() => void logout()}>
               <LogOut size={18} /> 退出登录
             </button>
           </div>

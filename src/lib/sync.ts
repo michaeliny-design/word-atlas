@@ -11,7 +11,7 @@
  * - 冲突：合并前的云端版本存为可下载的冲突备份
  */
 import type { CardState } from "../store/srs";
-import { exportBackup, flush, importBackup, sanitizeProgress, store, type DayStat, type Progress } from "../store/store";
+import { exportBackup, flush, importBackup, resetProgress, sanitizeProgress, store, type DayStat, type Progress } from "../store/store";
 import { toast } from "../ui/Toast";
 
 export type AuthUser = { id: string; username: string; isAdmin: boolean };
@@ -29,6 +29,8 @@ const AUTH_KEY = "word-atlas:auth";
 const DIRTY_KEY = "word-atlas:sync:dirty";
 const SEEN_KEY = "word-atlas:sync:seen";
 const CONFLICT_KEY = "word-atlas:sync:conflict";
+const OWNER_KEY = "word-atlas:sync:owner";
+const stashKey = (uid: string) => `word-atlas:sync:stash:${uid}`;
 
 let token: string | null = null;
 let user: AuthUser | null = null;
@@ -76,6 +78,86 @@ function persistSyncState() {
     localStorage.setItem(SEEN_KEY, String(cloudSeenAt));
   } catch {
     /* 隐私模式下尽力而为 */
+  }
+}
+
+/* ---------- 本机进度归属 ---------- */
+
+function readOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeOwner(uid: string) {
+  try {
+    localStorage.setItem(OWNER_KEY, uid);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** 未同步的本机数据寄存给原用户，其下次登录时自动合并回来。 */
+function saveStash(uid: string) {
+  try {
+    localStorage.setItem(stashKey(uid), exportBackup());
+  } catch {
+    /* 存不下就放弃寄存 */
+  }
+}
+
+/**
+ * 同一浏览器换账号登录时，本机进度仍属于上个用户：直接沿用会把 A 的
+ * 记录推到 B 的云端（或把 B 的残留合并进 A），必须先清空本机再同步。
+ * 首次登录（无归属）不清，游客预学的进度仍可带入账号。
+ */
+function resetLocalFor(uid: string) {
+  const prev = readOwner();
+  if (prev && prev !== uid) {
+    if (dirtyLocal) saveStash(prev);
+    resetProgress();
+    dirtyLocal = false;
+    cloudSeenAt = 0;
+    try {
+      localStorage.removeItem(DIRTY_KEY);
+      localStorage.removeItem(SEEN_KEY);
+      localStorage.removeItem(CONFLICT_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+  writeOwner(uid);
+}
+
+/** 合并该用户上次在本机退出前没同步成功的进度。 */
+async function restoreStash(uid: string) {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(stashKey(uid));
+  } catch {
+    return;
+  }
+  if (!raw) return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    try {
+      localStorage.removeItem(stashKey(uid));
+    } catch {
+      /* ignore */
+    }
+    return;
+  }
+  if (await adoptMerged(parsed)) {
+    try {
+      localStorage.removeItem(stashKey(uid));
+    } catch {
+      /* ignore */
+    }
+    toast("已合并你上次退出前未同步的本机进度", "ok");
   }
 }
 
@@ -349,9 +431,11 @@ export function initSync() {
   }
   if (token) {
     api("/api/me")
-      .then(() => {
+      .then(async () => {
         online = true;
+        if (user) resetLocalFor(user.id);
         emit();
+        if (user) await restoreStash(user.id);
         void reconcile();
       })
       .catch(() => {
@@ -383,11 +467,22 @@ export async function login(username: string, password: string): Promise<void> {
   } catch {
     /* ignore */
   }
+  resetLocalFor(data.user.id);
   emit();
+  await restoreStash(data.user.id);
   await reconcile();
 }
 
-export function logout() {
+export async function logout() {
+  const uid = user?.id;
+  if (token && uid && dirtyLocal) {
+    // 退出前把未同步的进度推上去；推不上去就寄存到本机，下次登录自动合并
+    try {
+      await pushNow();
+    } catch {
+      saveStash(uid);
+    }
+  }
   clearAuth();
   toast("已退出登录，本机进度保留");
 }
