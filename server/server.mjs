@@ -264,7 +264,8 @@ function serveStatic(req, res, pathname) {
     const headers = isHashed
       ? { "Cache-Control": "public, max-age=31536000, immutable" }
       : { "Cache-Control": "public, max-age=86400" };
-    if (p === "/index.html" || p === "/sw.js") headers["Cache-Control"] = "no-cache";
+    if (p === "/index.html" || p === "/sw.js" || p === "/atlas/index.json" || p.startsWith("/atlas/entries/"))
+      headers["Cache-Control"] = "no-cache";
     serveFile(req, res, file, headers);
     return;
   }
