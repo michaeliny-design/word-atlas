@@ -1,52 +1,72 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MEDIA, type Atlas, type WordRef } from "../atlas/types";
-import { distractors, retuneSession } from "./session";
+import { distractors, retuneSession, senses } from "./session";
 import { defaultSettings, type ActiveSession, type Progress, type Step } from "./store";
 import type { CardState } from "./srs";
 
-let n = 0;
-const w = (word: string, zh: string): WordRef => ({ id: `w${n}`, word, zh, ipa: "", cefr: 2, topic: 0, media: 0, order: ++n });
+const word = (id: string, text: string, zh: string, order: number, cefr = 2): WordRef => ({
+  id,
+  word: text,
+  zh,
+  ipa: "",
+  cefr,
+  topic: 0,
+  media: 1,
+  order,
+});
 
-// distractors() only reads atlas.words, so a minimal atlas is enough.
-const atlasOf = (words: WordRef[]) => ({ words } as unknown as Atlas);
+const spring = word("spring", "spring", "n. 春天；弹簧 | n. 泉水", 0);
+const words = [
+  spring,
+  word("fountain", "fountain", "n. 泉水", 1),
+  word("sedan", "sedan", "n. 轿车", 2),
+  word("car", "car", "n. 小汽车；轿车", 3),
+  word("cloud", "cloud", "n. 云", 4),
+  word("meadow", "meadow", "n. 草地", 5),
+  word("winter", "winter", "n. 冬天", 6),
+];
+const atlas = { words } as unknown as Atlas;
+
+test("splits a gloss into every sense segment", () => {
+  assert.deepEqual([...senses("n. 春天；弹簧 | n. 泉水")].sort(), ["春天", "弹簧", "泉水"].sort());
+  assert.deepEqual([...senses("v. 错过；未赶上 | v. 想念")], ["错过", "未赶上", "想念"]);
+});
 
 test("never offers a distractor that shares any meaning with the answer", () => {
-  const spring = w("spring", "n. 春天；弹簧 | n. 泉水");
-  const fountain = w("fountain", "n. 泉水"); // 泉水 is a *secondary* sense of spring
-  const clean1 = w("summer", "n. 夏天");
-  const clean2 = w("winter", "n. 冬天");
-  const atlas = atlasOf([spring, fountain, clean1, clean2]);
-  const options = distractors(atlas, spring, "meaning", 1);
-  assert.ok(options.includes(spring.id), "the correct answer is always present");
-  assert.ok(!options.includes(fountain.id), "a word meaning 泉水 must not be a distractor for spring");
+  for (let seed = 1; seed <= 200; seed++) {
+    const ids = distractors(atlas, spring, "meaning", seed);
+    assert.ok(!ids.includes("fountain"), `seed ${seed} offered 泉水 for spring`);
+  }
 });
 
 test("never offers two distractors that share a meaning", () => {
-  const spring = w("spring", "n. 春天");
-  const car = w("car", "n. 小汽车；轿车");
-  const automobile = w("automobile", "n. 轿车"); // shares 轿车 with car, different full gloss
-  const book = w("book", "n. 书本");
-  const atlas = atlasOf([spring, car, automobile, book]);
-  const options = distractors(atlas, spring, "meaning", 1);
-  assert.ok(!(options.includes(car.id) && options.includes(automobile.id)), "car and automobile share 轿车; only one may appear");
+  for (let seed = 1; seed <= 200; seed++) {
+    const ids = distractors(atlas, spring, "meaning", seed).filter((id) => id !== spring.id);
+    for (let i = 0; i < ids.length; i++)
+      for (let j = i + 1; j < ids.length; j++) {
+        const a = senses(words.find((w) => w.id === ids[i])!.zh);
+        const b = senses(words.find((w) => w.id === ids[j])!.zh);
+        assert.ok(![...a].some((x) => b.has(x)), `seed ${seed}: ${ids[i]} and ${ids[j]} share a meaning`);
+      }
+  }
 });
 
-const word = (id: string, order: number): WordRef => ({ id, word: `w${id}`, zh: `词${id}`, ipa: "", cefr: 1, topic: 0, media: MEDIA.img, order });
+const tw = (id: string, order: number): WordRef => ({ id, word: `w${id}`, zh: `词${id}`, ipa: "", cefr: 1, topic: 0, media: MEDIA.img, order });
 
-const words = ["a", "b", "c", "d", "e"].map((id, i) => word(id, i));
+const retuneWords = ["a", "b", "c", "d", "e"].map((id, i) => tw(id, i));
 
 const retuneAtlas: Atlas = {
   id: "t",
   name: "t",
   kind: "open",
-  count: words.length,
+  count: retuneWords.length,
   examples: 0,
-  illustrated: words.length,
+  illustrated: retuneWords.length,
   topics: [],
   cefr: ["A1"],
-  words,
-  byId: new Map(words.map((w) => [w.id, w])),
+  words: retuneWords,
+  byId: new Map(retuneWords.map((w) => [w.id, w])),
   entry: async () => {
     throw new Error("not needed in this test");
   },
