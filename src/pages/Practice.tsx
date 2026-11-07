@@ -121,6 +121,9 @@ function TypingRound({ mode, entries, onExit, onAgain }: { mode: Mode; entries: 
   const [totals, setTotals] = useState(totalsRef.current);
   const [done, setDone] = useState(false);
   const started = useRef<number | null>(null);
+  // Set while the 260 ms transition to the next item is pending, so late
+  // keystrokes cannot settle the same item (and its metrics) twice.
+  const settling = useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const e = entries[i];
   const target = mode === "word" ? e.w : e.ex[0].en;
@@ -128,6 +131,7 @@ function TypingRound({ mode, entries, onExit, onAgain }: { mode: Mode; entries: 
   useEffect(() => {
     setValue("");
     started.current = null;
+    settling.current = false;
     input.current?.focus();
     if (mode === "dictation") void play(atlas.audio(e, "ex"), e.ex[0].en, settings.accent);
     if (mode === "word" && settings.autoplay) void play(atlas.audio(e, settings.accent), e.w, settings.accent);
@@ -147,6 +151,8 @@ function TypingRound({ mode, entries, onExit, onAgain }: { mode: Mode; entries: 
   };
 
   const finishItem = (final: string) => {
+    if (settling.current) return;
+    settling.current = true;
     const ms = started.current ? performance.now() - started.current : 0;
     const accepted = correctCharacterCount(final, target);
     if (settings.sfx) void cue("correct");
