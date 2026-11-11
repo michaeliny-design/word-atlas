@@ -4848,7 +4848,7 @@ a:hover .mark-needle,
 }
 .poem-art {
   margin: 20px auto 0;
-  max-width: 240px;
+  max-width: 400px;
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: var(--r-lg);
