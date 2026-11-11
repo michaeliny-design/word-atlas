@@ -130,6 +130,7 @@ function Intro({ poem }: { poem: Poem }) {
         {poem.dynasty} · {poem.author} · {poem.form}
       </p>
       <h2 className="display">{poem.title}</h2>
+      <PoemArt poem={poem} />
       <PoemSpeak text={speechText(poem.lines)} label="朗读全诗" />
       <div className={`poem-lines ${pinyin ? "has-py" : ""}`}>
         {poem.lines.map((l, i) => (
@@ -146,6 +147,18 @@ function Intro({ poem }: { poem: Poem }) {
         </span>
       </footer>
     </div>
+  );
+}
+
+/** The poem's plate, in the same field-guide style as the word illustrations.
+ *  Poems are illustrated one by one; poems without a plate simply show none. */
+function PoemArt({ poem }: { poem: Poem }) {
+  const [ok, setOk] = useState(true);
+  if (!ok) return null;
+  return (
+    <figure className="poem-art">
+      <img src={`/poetry/img/${poem.id}.webp`} alt="" loading="eager" decoding="async" draggable={false} onError={() => setOk(false)} />
+    </figure>
   );
 }
 

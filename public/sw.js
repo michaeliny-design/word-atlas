@@ -110,7 +110,7 @@ async function pruneAssets(cache, pageUrl, res) {
   }
 }
 
-const isMedia = (pathname) => /\/atlas\/(?:img|thumb|audio)\//.test(pathname) || /\/sfx\//.test(pathname) || /\/brand\//.test(pathname);
+const isMedia = (pathname) => /\/atlas\/(?:img|thumb|audio)\//.test(pathname) || /\/poetry\/img\//.test(pathname) || /\/sfx\//.test(pathname) || /\/brand\//.test(pathname);
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
