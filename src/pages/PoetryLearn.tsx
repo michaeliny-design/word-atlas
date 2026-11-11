@@ -5,6 +5,7 @@ import { go } from "../lib/router";
 import { cue } from "../lib/sound";
 import { PoetryContext, usePoetry } from "../poetry/context";
 import { couplets, type Couplet } from "../poetry/couplets";
+import { PoemArt } from "../poetry/PoemArt";
 import { PoemSpeak } from "../poetry/PoemSpeak";
 import { PoetryGalaxy } from "../poetry/PoetryGalaxy";
 import { speechText } from "../poetry/voice";
@@ -147,18 +148,6 @@ function Intro({ poem }: { poem: Poem }) {
         </span>
       </footer>
     </div>
-  );
-}
-
-/** The poem's plate, in the same field-guide style as the word illustrations.
- *  Poems are illustrated one by one; poems without a plate simply show none. */
-function PoemArt({ poem }: { poem: Poem }) {
-  const [ok, setOk] = useState(true);
-  if (!ok) return null;
-  return (
-    <figure className="poem-art">
-      <img src={`/poetry/img/${poem.id}.webp`} alt="" loading="eager" decoding="async" draggable={false} onError={() => setOk(false)} />
-    </figure>
   );
 }
 

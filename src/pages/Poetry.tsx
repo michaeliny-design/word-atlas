@@ -1,6 +1,7 @@
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Grid3x3, List, Search, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { go, type Route } from "../lib/router";
+import { PoemArt } from "../poetry/PoemArt";
 import { PoemSpeak } from "../poetry/PoemSpeak";
 import { PoetryGalaxy } from "../poetry/PoetryGalaxy";
 import { ProgressRing } from "../poetry/ProgressRing";
@@ -385,6 +386,7 @@ function PoemBody({ poem }: { poem: Poem }) {
           {stage ? ` · ${stage}` : ""}
         </p>
         <h1 className="display">{poem.title}</h1>
+        <PoemArt poem={poem} />
         <div className="poem-tools">
           <PoemSpeak text={speechText(poem.lines)} label="朗读全诗" />
           <label className="poem-toggle">
