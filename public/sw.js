@@ -1,10 +1,5 @@
-<<<<<<< HEAD
-/* Word Atlas offline cache: app shell network-first, everything else cache-first. */
-const VERSION = "atlas-v3";
-=======
 /* Word Atlas offline cache: app shell network-first, media cache-first. */
-const VERSION = "atlas-v2";
->>>>>>> a41318ea (fix(offline): precache the shell, cache Range audio, version entry chunks)
+const VERSION = "atlas-v4";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 /** Files fetched during install so the very first offline reload works. */
