@@ -114,7 +114,6 @@ export async function cue(name: Cue) {
 
 let amb: { id: AmbienceId; src: AudioBufferSourceNode; gain: GainNode } | null = null;
 let ambVolume = 0.5;
-let ambToken = 0;
 let ducked = false;
 // 每次切换的编号：异步加载完成后，只有最新的那次请求才允许生效，
 // 避免快速连点时"先完成 fetch 的旧选择"覆盖"最后的选择"。
