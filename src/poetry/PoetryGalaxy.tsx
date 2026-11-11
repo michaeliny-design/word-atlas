@@ -18,7 +18,7 @@ const sfx = () => store.get().settings.sfx;
 
 const POEM_COPY: GalaxyCopy = {
   heading: "我的诗词星图",
-  detail: (total) => `共 ${total} 首唐诗 · 每学会一首，就点亮一颗`,
+  detail: (total) => `共 ${total} 首诗词 · 每学会一首，就点亮一颗`,
   tag: "读一首诗，记一首诗",
   file: "word-atlas-poetry-galaxy.png",
 };

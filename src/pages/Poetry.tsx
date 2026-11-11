@@ -130,7 +130,7 @@ function PoemList({ route }: { route: Extract<Route, { page: "poetry" }> }) {
   return (
     <div className={`page poetry ${view === "galaxy" ? "is-galaxy" : ""}`}>
       <header className="page-head">
-        <p className="eyebrow">诗词图鉴 · {atlas.count} 首唐诗</p>
+        <p className="eyebrow">诗词图鉴 · {atlas.count} 首诗词</p>
         <h1 className="display">读一首诗，记一首诗。</h1>
         <p className="lede">按由易到难排列，已开始 {learned} 首。内容来自 chinese-poetry，尚未逐首人工审校。</p>
       </header>
