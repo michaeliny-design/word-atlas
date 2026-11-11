@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { read, sanitizeProgress, write, type Progress } from "../store/store";
+import { emptyProgress, mergeProgress, read, sanitizeProgress, write, type Progress } from "../store/store";
 import type { PoetrySession } from "./quiz";
 
 /**
@@ -101,4 +101,41 @@ export function togglePoemBookmark(id: string) {
     ...p,
     bookmarks: p.bookmarks.includes(id) ? p.bookmarks.filter((x) => x !== id) : [id, ...p.bookmarks],
   }));
+}
+
+/* ---------- 账号切换：诗词进度寄存 ---------- */
+
+/**
+ * 诗词进度只存本机、不上云。同一浏览器换账号登录时必须先寄存再清空
+ * （键是固定的，不随账号变化），原用户下次登录时自动合并回来。
+ */
+
+/** 当前诗词进度的寄存快照（session 只存在内存，不寄存）。 */
+export function exportPoetryProgress(): string {
+  flushPoetry();
+  return JSON.stringify({ ...state.progress, session: null });
+}
+
+/** 把寄存的诗词进度合并回本机，返回寄存里是否有实际学习内容。 */
+export function importPoetryProgress(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object") return false;
+  const obj = raw as { datasetId?: unknown };
+  if (obj.datasetId !== POETRY_ID) return false;
+  const stash = sanitizeProgress(obj, POETRY_ID);
+  if (!Object.keys(stash.cards).length && !stash.bookmarks.length && !Object.keys(stash.days).length) return false;
+  window.clearTimeout(saveTimer);
+  state = { ...state, progress: mergeProgress(state.progress, stash), session: null };
+  dirty = true;
+  flushPoetry();
+  emit();
+  return true;
+}
+
+/** 账号切换时清空本机诗词进度（清空前已由调用方寄存给原用户）。 */
+export function resetPoetry() {
+  window.clearTimeout(saveTimer);
+  state = { ...state, progress: emptyProgress(POETRY_ID), session: null };
+  dirty = true;
+  flushPoetry();
+  emit();
 }

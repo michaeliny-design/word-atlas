@@ -203,6 +203,34 @@ export function sanitizeSettings(v: unknown): Settings {
   return s;
 }
 
+/**
+ * 卡片级合并：单词取学得更深的版本、同一天取较大值、书签/错题取并集、
+ * 打字记录按时间排序取最近。云端合并与诗词进度寄存共用。
+ */
+export function mergeProgress(local: Progress, incoming: Progress): Progress {
+  const cards: Record<string, CardState> = { ...local.cards };
+  for (const [k, c] of Object.entries(incoming.cards)) {
+    const mine = cards[k];
+    const deeper = !mine || c.reps > mine.reps || (c.reps === mine.reps && (c.last ?? 0) > (mine.last ?? 0));
+    if (deeper) cards[k] = c;
+  }
+  const days: Record<string, DayStat> = { ...local.days };
+  for (const [k, d] of Object.entries(incoming.days)) {
+    const mine = days[k];
+    days[k] = mine
+      ? { n: Math.max(mine.n, d.n), r: Math.max(mine.r, d.r), c: Math.max(mine.c, d.c), t: Math.max(mine.t, d.t) }
+      : d;
+  }
+  return {
+    ...local,
+    cards,
+    days,
+    bookmarks: [...new Set([...local.bookmarks, ...incoming.bookmarks])].slice(0, 20000),
+    mistakes: [...new Set([...local.mistakes, ...incoming.mistakes])].slice(0, 300),
+    typing: [...local.typing, ...incoming.typing].sort((x, y) => x.at - y.at).slice(-500),
+  };
+}
+
 /* ---------- store ---------- */
 
 interface State {

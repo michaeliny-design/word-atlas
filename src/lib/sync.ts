@@ -10,8 +10,8 @@
  *   两边进度按单词合并（学得更深的版本胜出）后强制重推，避免互相覆盖
  * - 冲突：合并前的云端版本存为可下载的冲突备份
  */
-import type { CardState } from "../store/srs";
-import { exportBackup, flush, importBackup, resetProgress, sanitizeProgress, store, type DayStat, type Progress } from "../store/store";
+import { exportPoetryProgress, importPoetryProgress, resetPoetry } from "../poetry/store";
+import { exportBackup, flush, importBackup, mergeProgress, resetProgress, sanitizeProgress, store, type Progress } from "../store/store";
 import { toast } from "../ui/Toast";
 
 export type AuthUser = { id: string; username: string; isAdmin: boolean };
@@ -31,6 +31,7 @@ const SEEN_KEY = "word-atlas:sync:seen";
 const CONFLICT_KEY = "word-atlas:sync:conflict";
 const OWNER_KEY = "word-atlas:sync:owner";
 const stashKey = (uid: string) => `word-atlas:sync:stash:${uid}`;
+const poetryStashKey = (uid: string) => `word-atlas:sync:poetry-stash:${uid}`;
 
 let token: string | null = null;
 let user: AuthUser | null = null;
@@ -108,6 +109,34 @@ function saveStash(uid: string) {
   }
 }
 
+/** 诗词进度不上云，本机数据全部算未同步，换账号时无条件寄存。 */
+function savePoetryStash(uid: string) {
+  try {
+    localStorage.setItem(poetryStashKey(uid), exportPoetryProgress());
+  } catch {
+    /* 存不下就放弃寄存 */
+  }
+}
+
+/** 合并该用户上次在本机切换账号前留下的诗词进度。 */
+function restorePoetryStash(uid: string) {
+  let raw: unknown;
+  try {
+    const text = localStorage.getItem(poetryStashKey(uid));
+    if (!text) return;
+    raw = JSON.parse(text);
+  } catch {
+    raw = null;
+  }
+  const merged = raw === null ? false : importPoetryProgress(raw);
+  try {
+    localStorage.removeItem(poetryStashKey(uid));
+  } catch {
+    /* ignore */
+  }
+  if (merged) toast("已合并你上次在本机的诗词进度", "ok");
+}
+
 /**
  * 同一浏览器换账号登录时，本机进度仍属于上个用户：直接沿用会把 A 的
  * 记录推到 B 的云端（或把 B 的残留合并进 A），必须先清空本机再同步。
@@ -117,7 +146,9 @@ function resetLocalFor(uid: string) {
   const prev = readOwner();
   if (prev && prev !== uid) {
     if (dirtyLocal) saveStash(prev);
+    savePoetryStash(prev);
     resetProgress();
+    resetPoetry();
     dirtyLocal = false;
     cloudSeenAt = 0;
     try {
@@ -137,28 +168,31 @@ async function restoreStash(uid: string) {
   try {
     raw = localStorage.getItem(stashKey(uid));
   } catch {
-    return;
+    raw = null;
   }
-  if (!raw) return;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  if (raw) {
+    let parsed: unknown;
     try {
-      localStorage.removeItem(stashKey(uid));
+      parsed = JSON.parse(raw);
     } catch {
-      /* ignore */
+      parsed = null;
     }
-    return;
-  }
-  if (await adoptMerged(parsed)) {
-    try {
-      localStorage.removeItem(stashKey(uid));
-    } catch {
-      /* ignore */
+    if (parsed === null) {
+      try {
+        localStorage.removeItem(stashKey(uid));
+      } catch {
+        /* ignore */
+      }
+    } else if (await adoptMerged(parsed)) {
+      try {
+        localStorage.removeItem(stashKey(uid));
+      } catch {
+        /* ignore */
+      }
+      toast("已合并你上次退出前未同步的本机进度", "ok");
     }
-    toast("已合并你上次退出前未同步的本机进度", "ok");
   }
+  restorePoetryStash(uid);
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -223,8 +257,8 @@ function saveConflictBackup(payload: unknown) {
 }
 
 /**
- * 把云端进度合并进本机：单词取学得更深的版本，同一天取较大值，
- * 书签/错题/打字记录取并集。返回 null 表示云端数据不属于当前词库，无法合并。
+ * 把云端进度合并进本机（规则见 mergeProgress）。返回 null 表示云端数据
+ * 不属于当前词库，无法合并。
  */
 function mergeCloudIntoLocal(cloudBackup: unknown): Progress | null {
   const id = store.get().progress.datasetId;
@@ -233,29 +267,7 @@ function mergeCloudIntoLocal(cloudBackup: unknown): Progress | null {
   if (!raw || typeof raw !== "object") return null;
   const cloudRaw = raw as { datasetId?: unknown };
   if (cloudRaw.datasetId !== id) return null;
-  const cloud = sanitizeProgress(cloudRaw, id);
-  const local = store.get().progress;
-  const cards: Record<string, CardState> = { ...local.cards };
-  for (const [k, c] of Object.entries(cloud.cards)) {
-    const mine = cards[k];
-    const deeper = !mine || c.reps > mine.reps || (c.reps === mine.reps && (c.last ?? 0) > (mine.last ?? 0));
-    if (deeper) cards[k] = c;
-  }
-  const days: Record<string, DayStat> = { ...local.days };
-  for (const [k, d] of Object.entries(cloud.days)) {
-    const mine = days[k];
-    days[k] = mine
-      ? { n: Math.max(mine.n, d.n), r: Math.max(mine.r, d.r), c: Math.max(mine.c, d.c), t: Math.max(mine.t, d.t) }
-      : d;
-  }
-  return {
-    ...local,
-    cards,
-    days,
-    bookmarks: [...new Set([...local.bookmarks, ...cloud.bookmarks])].slice(0, 20000),
-    mistakes: [...new Set([...local.mistakes, ...cloud.mistakes])].slice(0, 300),
-    typing: [...local.typing, ...cloud.typing].sort((x, y) => x.at - y.at).slice(-500),
-  };
+  return mergeProgress(store.get().progress, sanitizeProgress(cloudRaw, id));
 }
 
 /** 导入合并结果（保留本机设置，触发推送）。 */

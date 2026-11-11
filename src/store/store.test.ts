@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sanitizeProgress, sanitizeSettings } from "./store";
+import { mergeProgress, sanitizeProgress, sanitizeSettings, type Progress } from "./store";
 
 const card = { due: 1, s: 2, d: 5, el: 0, sd: 1, ls: 0, reps: 1, lapses: 0, st: 2, seen: 1 };
 
@@ -74,4 +74,38 @@ test("ignores prototype keys in a restored card map", () => {
   const p = sanitizeProgress({ version: 2, cards: JSON.parse('{"__proto__": {"due": 1}}') }, "x");
   assert.deepEqual(Object.keys(p.cards), []);
   assert.equal(({} as Record<string, unknown>).due, undefined);
+});
+
+const progressOf = (cards: Progress["cards"], bookmarks: string[], days: Progress["days"], mistakes: string[]): Progress => ({
+  version: 2,
+  datasetId: "d",
+  cards,
+  bookmarks,
+  days,
+  typing: [],
+  session: null,
+  mistakes,
+});
+
+test("mergeProgress keeps deeper cards, max day stats and unions lists", () => {
+  const local = progressOf(
+    { a: { ...card, reps: 5 }, b: { ...card, reps: 3, last: 1 } },
+    ["a"],
+    { "2026-10-25": { n: 1, r: 2, c: 1, t: 30 } },
+    ["x"],
+  );
+  const incoming = progressOf(
+    { a: { ...card, reps: 2 }, b: { ...card, reps: 3, last: 9 }, c: { ...card, reps: 9 } },
+    ["b", "a"],
+    { "2026-10-25": { n: 3, r: 1, c: 1, t: 10 }, "2026-10-26": { n: 1, r: 1, c: 1, t: 1 } },
+    ["y"],
+  );
+  const m = mergeProgress(local, incoming);
+  assert.equal(m.cards.a.reps, 5, "deeper local card wins");
+  assert.equal(m.cards.b.last, 9, "same-depth card breaks the tie by recency");
+  assert.equal(m.cards.c.reps, 9, "incoming-only card is adopted");
+  assert.deepEqual(m.days["2026-10-25"], { n: 3, r: 2, c: 1, t: 30 }, "day stats take the max");
+  assert.ok(m.days["2026-10-26"], "incoming-only day is kept");
+  assert.deepEqual(m.bookmarks, ["a", "b"], "bookmarks are unioned");
+  assert.deepEqual([...m.mistakes].sort(), ["x", "y"], "mistakes are unioned");
 });
