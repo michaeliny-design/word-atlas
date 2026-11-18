@@ -3,9 +3,9 @@ export const REPO_URL = "https://github.com/designfuchen/word-atlas";
 
 /**
  * ICP 备案号。工信部要求网站底部展示备案号并链到查询页，
- * 留空则不渲染该行。上线前请填入实际备案号（如「京ICP备2026000000号」）。
+ * 留空则不渲染该行。
  */
-export const ICP_NUMBER = "";
+export const ICP_NUMBER = "沪ICP备2026061746号-1";
 
 /** 公安备案号及查询链接，拿到后填写。 */
 export const PUBLIC_SECURITY_NUMBER = "";
