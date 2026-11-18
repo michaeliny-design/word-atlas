@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AtlasContext, useAtlas, useEntry } from "./atlas/context";
 import { loadOpenAtlas, loadPrivateAtlas } from "./atlas/data";
 import type { Atlas } from "./atlas/types";
-import { REPO_URL } from "./config";
+import { ICP_LOOKUP_URL, ICP_NUMBER, PUBLIC_SECURITY_LOOKUP_URL, PUBLIC_SECURITY_NUMBER, REPO_URL } from "./config";
 import { closeWord, currentLocation, go, openWord, useLocation, type Route } from "./lib/router";
 import { AtlasPage } from "./pages/Atlas";
 import { About } from "./pages/About";
@@ -187,6 +187,25 @@ function Shell({ privateAvailable }: { privateAvailable: boolean }) {
             </a>{" "}
             · <a href="#/about">关于</a>
           </p>
+          {(ICP_NUMBER || PUBLIC_SECURITY_NUMBER) && (
+            <p className="footer-filing">
+              {ICP_NUMBER && (
+                <a href={ICP_LOOKUP_URL} target="_blank" rel="noreferrer nofollow">
+                  {ICP_NUMBER}
+                </a>
+              )}
+              {ICP_NUMBER && PUBLIC_SECURITY_NUMBER && " · "}
+              {PUBLIC_SECURITY_NUMBER && (
+                <a
+                  href={PUBLIC_SECURITY_LOOKUP_URL}
+                  target="_blank"
+                  rel="noreferrer nofollow"
+                >
+                  {PUBLIC_SECURITY_NUMBER}
+                </a>
+              )}
+            </p>
+          )}
         </footer>
       )}
 
