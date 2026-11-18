@@ -2,6 +2,22 @@
 
 `npm run build` 生成纯静态站点 `dist/`，可以放到任何静态托管（Nginx、Cloudflare Pages、Vercel、GitHub Pages）。
 
+## 当前生产架构
+
+域名已 ICP 备案，生产域名 `word.xwz-ai.top` 走国内直连，不再经过 Cloudflare 隧道：
+
+| 项 | 配置 |
+| --- | --- |
+| 源站 | 火山引擎 ECS `101.96.240.132`，Node 服务监听 `127.0.0.1:8080` |
+| 入口 | nginx 监听 80 / 443，80 全部 301 跳 HTTPS |
+| 证书 | Let's Encrypt（`/etc/letsencrypt/live/word.xwz-ai.top/`），certbot.timer 自动续期 |
+| DNS | 火山引擎云解析（NS：`ns1/ns2.volcengine-dns.com`），注册商为新网数码 |
+| 灾备 | 老服务器 `222.186.56.69`，IP 直连 `:51160` / nginx `:51161`，Cloudflare 隧道已停用 |
+
+nginx 反向代理配置位于 `/etc/nginx/sites-enabled/word-atlas`。除 DNS 解析外，`sw.js`、`index.html`、`atlas/index.json` 必须回源校验；带内容哈希的 `assets/`、插画、音频可以长缓存。
+
+备案合规：站点底部必须展示 ICP 备案号并链到 `beian.miit.gov.cn`。号码在 [`src/config.ts`](../src/config.ts) 的 `ICP_NUMBER` 填写，留空则不渲染该行；公安备案号填 `PUBLIC_SECURITY_NUMBER`。
+
 ## 子路径
 
 ```bash
