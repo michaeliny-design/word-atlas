@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "start": "node server/server.mjs",
     "user": "node server/cli.mjs",
-    "preview": "vite preview --host 0.0.0.0",
+    "preview": "vite preview --host 127.0.0.1",
     "test": "node --import tsx --test src/**/*.test.ts",
     "check:atlas": "node scripts/check-atlas.mjs",
     "check:poetry": "node scripts/check-poetry.mjs",
