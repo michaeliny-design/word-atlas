@@ -1,5 +1,5 @@
 /* Word Atlas offline cache: app shell network-first, media cache-first. */
-const VERSION = "atlas-v5";
+const VERSION = "atlas-v6";
 const SHELL = `${VERSION}-shell`;
 const MEDIA = `${VERSION}-media`;
 /** Files fetched during install so the very first offline reload works. */
@@ -118,7 +118,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   // 同步/账号接口永远直连网络，绝不进缓存
-  if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
+  // 任意路径段中的 api（含 /pixel-games/api/ 等同站其它应用的接口）都不进缓存
+  if (/(^|\/)api(\/|$)/.test(url.pathname)) return;
 
   const media = isMedia(url.pathname);
   // <audio> always sends a Range header. Serving a whole cached file for it is
