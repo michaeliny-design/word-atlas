@@ -400,7 +400,7 @@ export function Galaxy({
         >
           <Crosshair size={17} />
         </button>
-        <button className="icon-btn" onClick={() => canvas.current && shareGalaxy(canvas.current, lit, layout.n)} aria-label="分享我的星图">
+        <button className="icon-btn" onClick={() => canvas.current && shareGalaxy(canvas.current, lit, layout.n, () => engine.current?.renderNow())} aria-label="分享我的星图">
           <Share2 size={17} />
         </button>
       </div>

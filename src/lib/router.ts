@@ -16,7 +16,15 @@ export interface Location {
   word: string | null;
 }
 
-function parse(hash: string): Location {
+function safeDecode(s: string) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+export function parse(hash: string): Location {
   const [path, query = ""] = hash.replace(/^#/, "").split("?");
   const params = new URLSearchParams(query);
   const word = params.get("w");
@@ -30,7 +38,7 @@ function parse(hash: string): Location {
   else if (seg[0] === "poetry")
     route = {
       page: "poetry",
-      id: seg[1] ? decodeURIComponent(seg[1]) : undefined,
+      id: seg[1] ? safeDecode(seg[1]) : undefined,
       q: params.get("q") || undefined,
       form: params.get("form") || undefined,
       stage: params.get("stage") || undefined,
@@ -41,7 +49,7 @@ function parse(hash: string): Location {
     };
   else if (seg[0] === "me") route = { page: "me" };
   else if (seg[0] === "about") route = { page: "about" };
-  else if (seg[0] === "w" && seg[1]) return { route: { page: "atlas" }, word: decodeURIComponent(seg[1]) };
+  else if (seg[0] === "w" && seg[1]) return { route: { page: "atlas" }, word: safeDecode(seg[1]) };
   return { route, word };
 }
 
@@ -62,10 +70,15 @@ export function href(route: Route, word?: string | null) {
   return `#/${path}${q ? `?${q}` : ""}`;
 }
 
-let loc = parse(location.hash);
+let loc: Location = typeof location !== "undefined" ? parse(location.hash) : { route: { page: "today" }, word: null };
+let latestHref = href(loc.route, loc.word);
 const subs = new Set<() => void>();
-window.addEventListener("hashchange", () => {
+
+function syncLocation() {
   const next = parse(location.hash);
+  const nextHref = href(next.route, next.word);
+  if (nextHref === latestHref) return;
+  latestHref = nextHref;
   const pageChange = next.route.page !== loc.route.page;
   const update = () => {
     loc = next;
@@ -74,7 +87,12 @@ window.addEventListener("hashchange", () => {
   // Crossfade between pages; the word sheet animates on its own.
   if (pageChange && !next.word) transition(update);
   else update();
-});
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", syncLocation);
+  window.addEventListener("popstate", syncLocation);
+}
 
 export const useLocation = () =>
   useSyncExternalStore(
@@ -87,6 +105,7 @@ export const useLocation = () =>
 
 export function go(route: Route, word?: string | null, replace = false) {
   const h = href(route, word);
+  latestHref = h;
   if (replace) history.replaceState(null, "", h);
   else history.pushState(null, "", h);
   const next = parse(h);

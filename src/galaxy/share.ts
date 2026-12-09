@@ -1,8 +1,10 @@
-import { downloadFile, shareFile } from "../ui/nativeShare";
 import { toast } from "../ui/Toast";
+import { shareOrDownloadPng } from "../ui/share";
 
-const SERIF = '"Fraunces Variable", "Songti SC", "Noto Serif SC", Georgia, serif';
-const SANS = '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const SERIF =
+  '"Fraunces Variable", "Songti SC", "Noto Serif SC", Georgia, serif';
+const SANS =
+  '-apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 
 /** Poster text; the defaults describe the word galaxy. */
 export interface GalaxyCopy {
@@ -21,8 +23,16 @@ const WORD_COPY: GalaxyCopy = {
 };
 
 /** "My word galaxy": the live render framed as a 4:5 poster. */
-export async function shareGalaxy(source: HTMLCanvasElement, lit: number, total: number, copy: GalaxyCopy = WORD_COPY) {
+export async function shareGalaxy(
+  source: HTMLCanvasElement,
+  lit: number,
+  total: number,
+  copyOrRender: GalaxyCopy | (() => void) = WORD_COPY,
+  renderFrame?: () => void,
+) {
   try {
+    const copy = typeof copyOrRender === "function" ? WORD_COPY : copyOrRender;
+    const render = typeof copyOrRender === "function" ? copyOrRender : renderFrame;
     const W = 1080;
     const H = 1350;
     const c = document.createElement("canvas");
@@ -32,12 +42,24 @@ export async function shareGalaxy(source: HTMLCanvasElement, lit: number, total:
     await document.fonts.load(`600 72px ${SERIF}`).catch(() => null);
     g.fillStyle = "#090c18";
     g.fillRect(0, 0, W, H);
+    // Render a fresh frame right before reading (preserveDrawingBuffer is false).
+    render?.();
     // Cover-fit the galaxy into the upper part of the poster.
     const box = { x: 0, y: 0, w: W, h: 1020 };
     const s = Math.max(box.w / source.width, box.h / source.height);
     const sw = box.w / s;
     const sh = box.h / s;
-    g.drawImage(source, (source.width - sw) / 2, (source.height - sh) / 2, sw, sh, box.x, box.y, box.w, box.h);
+    g.drawImage(
+      source,
+      (source.width - sw) / 2,
+      (source.height - sh) / 2,
+      sw,
+      sh,
+      box.x,
+      box.y,
+      box.w,
+      box.h,
+    );
     const fade = g.createLinearGradient(0, 760, 0, 1080);
     fade.addColorStop(0, "rgba(9,12,24,0)");
     fade.addColorStop(1, "rgba(9,12,24,1)");
@@ -62,12 +84,11 @@ export async function shareGalaxy(source: HTMLCanvasElement, lit: number, total:
     g.fillStyle = "rgba(243,236,223,.55)";
     const tag = copy.tag;
     g.fillText(tag, W - pad - g.measureText(tag).width, H - 28);
-    const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/png"));
+    const blob = await new Promise<Blob | null>((r) =>
+      c.toBlob(r, "image/png"),
+    );
     if (!blob) throw new Error("no blob");
-    const file = new File([blob], "word-atlas-galaxy.png", { type: "image/png" });
-    if ((await shareFile(file)) !== "unavailable") return;
-    downloadFile(file);
-    toast("星图已保存", "ok");
+    await shareOrDownloadPng(blob, copy.file, "星图已保存");
   } catch {
     toast("星图生成失败", "warn");
   }

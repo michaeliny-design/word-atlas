@@ -4,6 +4,15 @@ import { MEDIA } from "./types";
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 const url = (p: string) => `${BASE}/atlas/${p}`;
 
+function indexByWord(words: WordRef[]) {
+  const map = new Map<string, WordRef>();
+  for (const w of words) {
+    const key = w.word.toLowerCase();
+    if (!map.has(key)) map.set(key, w);
+  }
+  return map;
+}
+
 interface IndexFile {
   id: string;
   name: string;
@@ -35,6 +44,7 @@ export async function loadOpenAtlas(): Promise<Atlas> {
     order,
   }));
   const byId = new Map(words.map((w) => [w.id, w]));
+  const byWord = indexByWord(words);
   const cache = new Map<string, Entry>();
   const pending = new Map<number, Promise<void>>();
 
@@ -67,6 +77,7 @@ export async function loadOpenAtlas(): Promise<Atlas> {
     cefr: idx.cefr,
     words,
     byId,
+    byWord,
     peek: (id) => cache.get(id),
     async entry(id) {
       const hit = cache.get(id);
@@ -159,6 +170,7 @@ export async function loadPrivateAtlas(open: Atlas | null): Promise<Atlas | null
     };
   });
   const byId = new Map(words.map((w) => [w.id, w]));
+  const byWord = indexByWord(words);
   const pick = (ref: WordRef | Entry) => entries.get(ref.id)?.media;
   return {
     id: cat.id,
@@ -171,6 +183,7 @@ export async function loadPrivateAtlas(open: Atlas | null): Promise<Atlas | null
     cefr: open?.cefr ?? ["A1", "A2", "B1", "B2", "C1", "C2"],
     words,
     byId,
+    byWord,
     peek: (id) => entries.get(id),
     entry: async (id) => {
       const e = entries.get(id);

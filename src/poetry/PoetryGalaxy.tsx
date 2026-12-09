@@ -337,7 +337,7 @@ export function PoetryGalaxy({
         >
           <Crosshair size={17} />
         </button>
-        <button className="icon-btn" onClick={() => canvas.current && shareGalaxy(canvas.current, lit, layout.n, POEM_COPY)} aria-label="分享我的诗词星图">
+        <button className="icon-btn" onClick={() => canvas.current && shareGalaxy(canvas.current, lit, layout.n, POEM_COPY, () => engine.current?.renderNow())} aria-label="分享我的诗词星图">
           <Share2 size={17} />
         </button>
       </div>
