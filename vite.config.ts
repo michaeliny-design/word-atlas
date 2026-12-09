@@ -102,5 +102,15 @@ export default defineConfig({
   // 开发时把 /api 代理到本地同步服务（需先启动：PORT=5100 node server/server.mjs）
   server: { port: 5188, strictPort: true, proxy: { "/api": "http://localhost:5100" } },
   preview: { port: 5188, strictPort: true },
-  build: { chunkSizeWarningLimit: 600 },
+  build: {
+    chunkSizeWarningLimit: 600,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "vendor-react";
+          if (/node_modules\/ts-fsrs\//.test(id)) return "vendor-fsrs";
+        },
+      },
+    },
+  },
 });

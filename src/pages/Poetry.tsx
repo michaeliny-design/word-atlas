@@ -1,19 +1,20 @@
 import { Bookmark, BookmarkCheck, ChevronLeft, ChevronRight, Grid3x3, List, Search, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { go, type Route } from "../lib/router";
 import { PoemArt } from "../poetry/PoemArt";
 import { PoemSpeak } from "../poetry/PoemSpeak";
-import { PoetryGalaxy } from "../poetry/PoetryGalaxy";
 import { ProgressRing } from "../poetry/ProgressRing";
 import { readAloud } from "../poetry/speech";
 import { RATE, speechText } from "../poetry/voice";
 import { PoetryContext, usePoem, usePoetry, usePoetryLoader } from "../poetry/context";
-import { PoetryLearn } from "./PoetryLearn";
 import { poemStatus } from "../poetry/couplets";
 import { coupletCount, filterPoems, isStatus, poemProgress, poemTexts, snippetOf, stateOf, STAGES, STATUS, type Status } from "../poetry/filter";
 import { poetryStore, togglePoemBookmark, usePoetryStore } from "../poetry/store";
 import { newToday } from "../poetry/quiz";
 import type { Poem } from "../poetry/types";
+
+const PoetryGalaxy = lazy(() => import("../poetry/PoetryGalaxy").then((m) => ({ default: m.PoetryGalaxy })));
+const PoetryLearn = lazy(() => import("./PoetryLearn").then((m) => ({ default: m.PoetryLearn })));
 
 type View = "grid" | "list" | "galaxy";
 const VIEW_KEY = "word-atlas:poetry-view";
@@ -58,7 +59,15 @@ export function Poetry({ route }: { route: Extract<Route, { page: "poetry" }> })
     );
   return (
     <PoetryContext.Provider value={atlas}>
-      {route.learn ? <PoetryLearn poem={route.poem} /> : route.id ? <PoemPage id={route.id} /> : <PoemList route={route} />}
+      {route.learn ? (
+        <Suspense fallback={<div className="page" aria-busy="true"><span className="spinner" /></div>}>
+          <PoetryLearn poem={route.poem} />
+        </Suspense>
+      ) : route.id ? (
+        <PoemPage id={route.id} />
+      ) : (
+        <PoemList route={route} />
+      )}
     </PoetryContext.Provider>
   );
 }
@@ -236,7 +245,9 @@ function PoemList({ route }: { route: Extract<Route, { page: "poetry" }> }) {
       )}
 
       {view === "galaxy" ? (
-        <PoetryGalaxy focus={focus} />
+        <Suspense fallback={<div className="galaxy galaxy-full" aria-busy="true" />}>
+          <PoetryGalaxy focus={focus} />
+        </Suspense>
       ) : (
         <>
           <p className="poem-count" aria-live="polite">

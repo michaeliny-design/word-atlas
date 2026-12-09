@@ -1,5 +1,5 @@
 import { ArrowRight, Check, RotateCcw, Undo2, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { burst } from "../lib/burst";
 import { go } from "../lib/router";
 import { cue } from "../lib/sound";
@@ -7,7 +7,6 @@ import { PoetryContext, usePoetry } from "../poetry/context";
 import { couplets, type Couplet } from "../poetry/couplets";
 import { PoemArt } from "../poetry/PoemArt";
 import { PoemSpeak } from "../poetry/PoemSpeak";
-import { PoetryGalaxy } from "../poetry/PoetryGalaxy";
 import { speechText } from "../poetry/voice";
 import { answerOf, gradeFor, hanChars, makePool, parseCoupletId, sessionStats, type Pool, type PoetrySession, type PoetryStep } from "../poetry/quiz";
 import { advance, answer, endSession, startSession } from "../poetry/session";
@@ -17,6 +16,8 @@ import { Rating } from "../store/srs";
 import { store } from "../store/store";
 import { AmbiencePicker } from "../ui/Ambience";
 import { useKeys } from "./Learn";
+
+const PoetryGalaxy = lazy(() => import("../poetry/PoetryGalaxy").then((m) => ({ default: m.PoetryGalaxy })));
 
 type Quiz = Extract<PoetryStep, { id: string }>;
 const KIND_LABEL = { next: "接下句：下一句是？", cloze: "补全这一句", arrange: "把字按顺序排好" } as const;
@@ -314,7 +315,9 @@ function Summary({ session, pool }: { session: PoetrySession; pool: Pool }) {
       <div className="summary-card">
         {poems.length > 0 && (
           <div className="summary-sky">
-            <PoetryGalaxy mode="mini" highlight={litIds} ignite />
+            <Suspense fallback={<div className="galaxy galaxy-mini" aria-hidden="true" />}>
+              <PoetryGalaxy mode="mini" highlight={litIds} ignite />
+            </Suspense>
             <p>这一程点亮了 {poems.length} 颗星</p>
           </div>
         )}
