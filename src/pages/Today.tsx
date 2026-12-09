@@ -52,7 +52,7 @@ export function Today() {
       document.removeEventListener("visibilitychange", vis);
     };
   }, []);
-  const plan = useMemo(() => todayPlan(atlas, progress, settings), [atlas, progress, settings, clock]);
+  const plan = useMemo(() => todayPlan(atlas, progress, settings, clock), [atlas, progress, settings, clock]);
   // Warm the first cards of today's journey so the session opens instantly.
   const firstIds = [...plan.due.slice(0, 4), ...plan.fresh.slice(0, 6)].join(",");
   useEffect(() => {
@@ -68,9 +68,14 @@ export function Today() {
   const goal = settings.dailyNew + Math.min(plan.due.length, 60);
   const doneToday = today?.r ?? 0;
 
-  const start = (opts?: { reviewOnly?: boolean; extra?: number }) => {
+  const start = (opts?: { reviewOnly?: boolean; newOnly?: boolean; extra?: number }) => {
     if (!active) {
-      const s = buildSession(atlas, progress, opts?.extra ? { ...settings, dailyNew: (today?.n ?? 0) + opts.extra } : settings, { reviewOnly: opts?.reviewOnly });
+      const s = buildSession(
+        atlas,
+        progress,
+        opts?.extra ? { ...settings, dailyNew: (today?.n ?? 0) + opts.extra } : settings,
+        { reviewOnly: opts?.reviewOnly, newOnly: opts?.newOnly },
+      );
       if (!s.steps.length) return;
       store.progress((p) => ({ ...p, session: s }));
     }
@@ -153,9 +158,14 @@ export function Today() {
               </button>
             )}
             {!active && plan.due.length > 0 && plan.fresh.length > 0 && (
-              <button className="btn btn-glass" onClick={() => start({ reviewOnly: true })}>
-                只复习
-              </button>
+              <>
+                <button className="btn btn-glass" onClick={() => start({ reviewOnly: true })}>
+                  只复习
+                </button>
+                <button className="btn btn-glass" onClick={() => start({ newOnly: true })}>
+                  只学新词
+                </button>
+              </>
             )}
             {!active && total === 0 && (
               <button className="btn btn-glass" onClick={() => go({ page: "practice" })}>
