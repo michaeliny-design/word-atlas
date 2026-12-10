@@ -45,6 +45,7 @@ export function Galaxy({
   ignite,
   className = "",
   focus,
+  paused = false,
 }: {
   mode?: "full" | "mini";
   /** Words to show as today's gold stars. */
@@ -54,6 +55,8 @@ export function Galaxy({
   className?: string;
   /** Fly to this word once ready. */
   focus?: string | null;
+  /** Suspend rendering while an overlay (e.g. Splash) covers the screen. */
+  paused?: boolean;
 }) {
   const atlas = useAtlas();
   const layout = useGalaxyLayout();
@@ -61,9 +64,16 @@ export function Galaxy({
   const canvas = useRef<HTMLCanvasElement>(null);
   const engine = useRef<GalaxyEngine | null>(null);
   const labels = useRef<HTMLDivElement>(null);
+  const pausedRef = useRef(paused);
+  const syncRunRef = useRef<(() => void) | null>(null);
   const [hover, setHover] = useState<{ ref: WordRef; x: number; y: number } | null>(null);
   const [fallback, setFallback] = useState(false);
   const highlightSet = useMemo(() => new Set(highlight ?? []), [highlight]);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    syncRunRef.current?.();
+  }, [paused]);
 
   useEffect(() => {
     const cv = canvas.current;
@@ -71,7 +81,6 @@ export function Galaxy({
     const eng = new GalaxyEngine(cv, layout, {
       quality: detectQuality(),
       reducedMotion: reduced(),
-      preserve: mode === "full",
       autoRotate: mode === "mini" ? 0.06 : 0.025,
     });
     engine.current = eng;
@@ -80,20 +89,19 @@ export function Galaxy({
     if (mode === "mini") eng.cam.dist = eng.baseDist() * 1.1;
     const ro = new ResizeObserver(() => eng.resize());
     ro.observe(cv);
-    // Only animate while visible.
-    const io = new IntersectionObserver(([e]) => (e.isIntersecting && !document.hidden ? eng.start() : eng.stop()));
-    io.observe(cv);
-    // Browsers drop WebGL contexts under memory pressure; without handling this
-    // the galaxy stays blank until a reload.
-    const lost = (e: Event) => {
-      e.preventDefault(); // let the browser restore the context
-      eng.handleContextLost();
+    // Only animate while in viewport, tab is visible, and not paused.
+    let inView = false;
+    const sync = () => {
+      if (inView && !document.hidden && !pausedRef.current) eng.start();
+      else eng.stop();
     };
-    const restored = () => eng.handleContextRestored();
-    cv.addEventListener("webglcontextlost", lost);
-    cv.addEventListener("webglcontextrestored", restored);
-    const vis = () => (document.hidden ? eng.stop() : eng.start());
-    document.addEventListener("visibilitychange", vis);
+    syncRunRef.current = sync;
+    const io = new IntersectionObserver(([e]) => {
+      inView = e.isIntersecting;
+      sync();
+    });
+    io.observe(cv);
+    document.addEventListener("visibilitychange", sync);
     if (mode === "full") {
       eng.onFrame = () => {
         const box = labels.current;
@@ -113,11 +121,10 @@ export function Galaxy({
       };
     }
     return () => {
+      syncRunRef.current = null;
       ro.disconnect();
       io.disconnect();
-      cv.removeEventListener("webglcontextlost", lost);
-      cv.removeEventListener("webglcontextrestored", restored);
-      document.removeEventListener("visibilitychange", vis);
+      document.removeEventListener("visibilitychange", sync);
       eng.destroy();
       engine.current = null;
     };
